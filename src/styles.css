@@ -76,8 +76,8 @@ html.dark {
 }
 
 .reel-frame {
-  aspect-ratio: 16 / 9;
-  width: min(100%, 48rem);
+  aspect-ratio: 9 / 16;
+  width: min(100%, 22rem);
   max-height: 72vh;
   background: var(--color-navy);
 }

@@ -106,7 +106,7 @@ function GalleryPage() {
                 Close
               </button>
             </div>
-            <video key={activeVideo.id} src={activeVideo.src} controls playsInline className="mx-auto w-full max-w-2xl rounded-xl bg-black" />
+            <video key={activeVideo.id} src={activeVideo.src} controls playsInline className="reel-frame mx-auto rounded-xl object-contain" />
           </section>
         )}
 
