@@ -1,3 +1,22 @@
+export function parseOllamaModelList(payload: unknown): string[] {
+  if (!payload || typeof payload !== "object" || !("models" in payload) || !Array.isArray(payload.models)) {
+    throw new Error("Ollama Cloud returned an invalid model list.");
+  }
+
+  const models = [...new Set(payload.models.flatMap((model: unknown) => {
+    if (!model || typeof model !== "object") return [];
+    const name = "name" in model && typeof model.name === "string"
+      ? model.name
+      : "model" in model && typeof model.model === "string"
+        ? model.model
+        : "";
+    return name.trim() ? [name.trim()] : [];
+  }))].sort((a, b) => a.localeCompare(b));
+
+  if (models.length === 0) throw new Error("Ollama Cloud returned no model IDs.");
+  return models;
+}
+
 export async function readOllamaChatStream(response: Response): Promise<string> {
   if (!response.body) throw new Error("Ollama Cloud returned an empty response stream.");
 

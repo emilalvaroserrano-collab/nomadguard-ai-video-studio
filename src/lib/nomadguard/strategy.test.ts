@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { composeCommercialVideoPrompt, extractJson, normalizePlan } from "./strategy.ts";
-import { readOllamaChatStream } from "./ollama.ts";
+import { parseOllamaModelList, readOllamaChatStream } from "./ollama.ts";
+
+test("Ollama model list contains all unique model names", () => {
+  assert.deepEqual(
+    parseOllamaModelList({
+      models: [{ name: "qwen3:latest" }, { model: "deepseek-v4.1-flash" }, { name: "qwen3:latest" }],
+    }),
+    ["deepseek-v4.1-flash", "qwen3:latest"],
+  );
+});
 
 const demoStrategy = JSON.parse(readFileSync(new URL("../../../public/demo/strategy.json", import.meta.url), "utf8"));
 const demoStory = JSON.parse(readFileSync(new URL("../../../public/demo/storyboard.json", import.meta.url), "utf8"));

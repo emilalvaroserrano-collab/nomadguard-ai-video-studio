@@ -10,7 +10,7 @@ import { useAccount } from "@/lib/nomadguard/session";
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
 
 type Status = Awaited<ReturnType<typeof getStudioStatus>>;
-type LiveModelProvider = "xai";
+type LiveModelProvider = "xai" | "ollama";
 type ModelProvider = keyof typeof INTEGRATION_MODELS;
 
 function SettingsPage() {
@@ -85,6 +85,7 @@ function SettingsPage() {
 
     void Promise.all([
       refreshProvider("xai", status.xaiConfigured),
+      refreshProvider("ollama", status.ollamaConfigured),
     ]);
 
     return () => {
@@ -503,9 +504,14 @@ function SettingsPage() {
             </span>
           </div>
           <p className="mt-2 text-sm text-muted">
-            Creative strategies use {INTEGRATION_MODELS.ollama[0]}. The key is stored in a secure browser cookie and on your Firebase account when signed in.
+            Creative strategies currently use {INTEGRATION_MODELS.ollama[0]}. After the key is validated, all models available to this account are listed below. The key is stored in a secure browser cookie and on your Firebase account when signed in.
           </p>
-          <ModelList models={providerModels.ollama} />
+          <ModelList
+            models={providerModels.ollama}
+            live={liveModelProviders.has("ollama")}
+            canDiscover
+            warning={modelWarnings.ollama}
+          />
           <form
             className="mt-3 space-y-3"
             onSubmit={(event) => {

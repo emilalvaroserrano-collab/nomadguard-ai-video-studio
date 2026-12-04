@@ -7,7 +7,7 @@ import { DashScopeProvider } from "./providers/dashscope.ts";
 import { DashScopeImageProvider } from "./providers/dashscope-image.ts";
 import { GenMagicProvider } from "./providers/genmagic.ts";
 import { CREATIVE_STRATEGY_MODEL } from "./models";
-import { readOllamaChatStream } from "./ollama";
+import { parseOllamaModelList, readOllamaChatStream } from "./ollama";
 
 const IMAGE_MODEL = "grok-imagine-image-2.0";
 const VIDEO_MODEL = "grok-imagine-video-1.5";
@@ -462,12 +462,26 @@ export const testXai = createServerFn({ method: "POST" }).handler(async () => {
 
 export const listProviderModels = createServerFn({ method: "GET" })
   .validator((input: { provider: string }) => {
-    if (input.provider !== "xai") {
-      throw new Error("Live model discovery is only available for xAI.");
+    if (input.provider !== "xai" && input.provider !== "ollama") {
+      throw new Error("Live model discovery is only available for xAI and Ollama Cloud.");
     }
     return { provider: input.provider };
   })
-  .handler(async () => {
+  .handler(async ({ data }) => {
+    if (data.provider === "ollama") {
+      const apiKey = await ollamaCredential();
+      if (!apiKey) throw new Error("Ollama Cloud is not configured. Save an Ollama Cloud key in Settings.");
+      const response = await fetch(`${OLLAMA_BASE}/tags`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(`Ollama Cloud returned ${response.status} while listing models.${text ? ` ${text.slice(0, 200)}` : ""}`);
+      }
+      return { models: parseOllamaModelList(await response.json()) };
+    }
+
     const listed = await xai<{ data?: { id?: unknown }[] }>("/v1/models", { method: "GET" }, 20000);
     if (!listed.ok) throw new Error(listed.error);
     const models = [...new Set((listed.data.data ?? [])
