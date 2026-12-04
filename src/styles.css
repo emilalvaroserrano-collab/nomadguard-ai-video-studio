@@ -76,17 +76,10 @@ html.dark {
 }
 
 .reel-frame {
-  aspect-ratio: 9 / 16;
-  width: min(100%, 17rem);
-  max-height: 58dvh;
+  aspect-ratio: 16 / 9;
+  width: min(100%, 48rem);
+  max-height: 72vh;
   background: var(--color-navy);
-}
-
-@media (min-width: 768px) {
-  .reel-frame {
-    width: min(100%, 22rem);
-    max-height: 72vh;
-  }
 }
 
 .app-tabbar {
