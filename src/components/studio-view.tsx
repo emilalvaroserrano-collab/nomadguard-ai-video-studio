@@ -302,8 +302,8 @@ export function StudioView({ model }: { model: StudioModel }) {
           && model.status !== "generating"
         && (
           <div className="rounded-card border border-warning bg-mist p-4 text-sm mb-4">
-            <p className="font-medium text-warning">Creative strategies require an Ollama Cloud API key</p>
-            <p className="text-muted">Add your Ollama API key in Settings → Keys to generate creative angles. The key is stored securely in your browser cookie.</p>
+            <p className="font-medium text-warning">Creative strategies require an OpenRouter API key</p>
+            <p className="text-muted">Add your OpenRouter key in Settings → Keys to generate creative angles. The key is stored securely in a browser cookie.</p>
           </div>
         )}
         {error && (

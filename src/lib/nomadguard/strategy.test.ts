@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { composeCommercialVideoPrompt, extractJson, normalizePlan } from "./strategy.ts";
+import { parseOpenRouterChatResponse } from "./openrouter.ts";
 import { parseOllamaModelList, readOllamaChatStream } from "./ollama.ts";
+
+test("OpenRouter chat parser reads completion content", () => {
+  assert.equal(
+    parseOpenRouterChatResponse({ choices: [{ message: { content: '{"status":"completed"}' } }] }),
+    '{"status":"completed"}',
+  );
+});
 
 test("Ollama model list contains all unique model names", () => {
   assert.deepEqual(

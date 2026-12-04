@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/shell";
 import { clearIntegration, saveIntegration } from "@/lib/firebase";
-import { clearCartesiaKey, clearGeminiKey, clearHiggsfieldKey, clearOllamaKey, clearXaiKey, getStudioStatus, listProviderModels, listVoices, saveCartesiaKey, saveDashscopeKey, saveGeminiKey, saveHiggsfieldKey, saveMinimaxKey, saveLumaKey, saveGenmagicKey, saveOllamaKey, saveXaiKey, testHiggsfield, testXai } from "@/lib/nomadguard/api";
+import { clearCartesiaKey, clearGeminiKey, clearHiggsfieldKey, clearOllamaKey, clearOpenRouterKey, clearXaiKey, getStudioStatus, listProviderModels, listVoices, saveCartesiaKey, saveDashscopeKey, saveGeminiKey, saveHiggsfieldKey, saveMinimaxKey, saveLumaKey, saveGenmagicKey, saveOllamaKey, saveOpenRouterKey, saveXaiKey, testHiggsfield, testXai } from "@/lib/nomadguard/api";
 import { INTEGRATION_MODELS } from "@/lib/nomadguard/models";
 import { ExtraVideoKeys } from "@/components/extra-video-keys";
 import { useAccount } from "@/lib/nomadguard/session";
@@ -24,6 +24,8 @@ function SettingsPage() {
   const [geminiNote, setGeminiNote] = useState<string | null>(null);
   const [ollamaKey, setOllamaKey] = useState("");
   const [ollamaNote, setOllamaNote] = useState<string | null>(null);
+  const [openrouterKey, setOpenrouterKey] = useState("");
+  const [openrouterNote, setOpenrouterNote] = useState<string | null>(null);
   const [voices, setVoices] = useState<{ id: string; name: string }[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -430,7 +432,7 @@ function SettingsPage() {
             </span>
           </div>
           <p className="mt-2 text-sm text-muted">
-            Creative text generation uses Ollama Cloud. This key is only used for Gemini video models.
+            This key is only used for Gemini video models. Creative strategies use the OpenRouter model configured above.
           </p>
           <ModelList models={providerModels.gemini} />
           <form
@@ -498,13 +500,87 @@ function SettingsPage() {
 
         <section className="rounded-card border border-line bg-mist p-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-medium">Ollama Cloud · Creative strategies</h2>
+            <h2 className="font-medium">OpenRouter · Creative strategies</h2>
+            <span className={`text-sm ${status?.openrouterConfigured ? "text-emerald" : "text-warn"}`}>
+              {status?.openrouterConfigured ? "Configured" : "Not configured"}
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-muted">
+            Creative strategies use {INTEGRATION_MODELS.openrouter[0]} with reasoning enabled. Save an OpenRouter API key here; it stays server-side in a secure cookie and on your Firebase account when signed in.
+          </p>
+          <ModelList models={providerModels.openrouter} />
+          <form
+            className="mt-3 space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setBusy(true);
+              setOpenrouterNote(null);
+              void saveOpenRouterKey({ data: { apiKey: openrouterKey } })
+                .then(async () => {
+                  if (user) await saveIntegration(user.uid, "openrouter", openrouterKey);
+                  setOpenrouterKey("");
+                  setOpenrouterNote(user ? "OpenRouter key saved to your Firebase account." : "OpenRouter key saved for this browser. Sign in to keep it on your account.");
+                  setStatus(await getStudioStatus());
+                })
+                .catch((error: unknown) => {
+                  setOpenrouterNote(error instanceof Error ? error.message : "The OpenRouter key could not be saved.");
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            <label className="block text-sm" htmlFor="openrouter-key">
+              API key
+              <input
+                id="openrouter-key"
+                type="password"
+                name="openrouter-api-key"
+                autoComplete="off"
+                value={openrouterKey}
+                onChange={(event) => setOpenrouterKey(event.target.value)}
+                placeholder="Paste your OpenRouter API key"
+                className="mt-1 w-full rounded-2xl border border-line bg-paper px-3 py-3 text-ink outline-none"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={busy || openrouterKey.trim().length < 16} className="min-h-11 rounded-full bg-navy px-4 text-sm text-on-navy disabled:opacity-60">
+                Save OpenRouter key
+              </button>
+              {status?.openrouterSaved && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="min-h-11 rounded-full border border-line px-4 text-sm disabled:opacity-60"
+                  onClick={() => {
+                    setBusy(true);
+                    void clearOpenRouterKey()
+                      .then(async () => {
+                        if (user) await clearIntegration(user.uid, "openrouter");
+                        setOpenrouterNote("Saved OpenRouter key removed. The server environment key, if configured, will still be used.");
+                        setStatus(await getStudioStatus());
+                      })
+                      .catch((error: unknown) => {
+                        setOpenrouterNote(error instanceof Error ? error.message : "The OpenRouter key could not be removed.");
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Remove saved key
+                </button>
+              )}
+            </div>
+          </form>
+          {openrouterNote && <p className="mt-3 text-sm">{openrouterNote}</p>}
+        </section>
+
+        <section className="rounded-card border border-line bg-mist p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-medium">Ollama Cloud · Model catalog</h2>
             <span className={`text-sm ${status?.ollamaConfigured ? "text-emerald" : "text-warn"}`}>
               {status?.ollamaConfigured ? "Configured" : "Not configured"}
             </span>
           </div>
           <p className="mt-2 text-sm text-muted">
-            Creative strategies currently use {INTEGRATION_MODELS.ollama[0]}. After the key is validated, all models available to this account are listed below. The key is stored in a secure browser cookie and on your Firebase account when signed in.
+            All models available to this account are listed below after the key is validated. Ollama Cloud is not used for creative strategy generation.
           </p>
           <ModelList
             models={providerModels.ollama}

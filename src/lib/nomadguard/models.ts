@@ -1,4 +1,4 @@
-export const CREATIVE_STRATEGY_MODEL = "deepseek-v4.1-flash";
+export const CREATIVE_STRATEGY_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3-reasoning:free";
 export const DASHSCOPE_IMAGE_MODEL = "qwen-image-2.0-pro";
 
 export const INTEGRATION_MODELS = {
@@ -43,5 +43,6 @@ export const INTEGRATION_MODELS = {
     "bytedance/seedance-2.5",
     "google/gemini-omni-1.2-flash",
   ],
+  openrouter: [CREATIVE_STRATEGY_MODEL],
   ollama: ["deepseek-v4.1-flash"],
 } as const;

@@ -1,6 +1,5 @@
 import { strategySchema, storyboardSchema, type StoryboardInput, type StrategyInput } from "./schemas.ts";
-import { readOllamaChatStream } from "./ollama.ts";
-import { CREATIVE_STRATEGY_MODEL } from "./models.ts";
+import { completeOpenRouterChat } from "./openrouter.ts";
 
 export type Plan = { strategy: StrategyInput; storyboard: StoryboardInput };
 
@@ -345,34 +344,6 @@ export type CreativeStrategyBrief = {
   aspect_ratio: string;
 };
 
-const OLLAMA_CHAT_URL = "https://ollama.com/api/chat";
-
-async function ollamaChat(apiKey: string, system: string, user: string): Promise<string> {
-  const response = await fetch(OLLAMA_CHAT_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: CREATIVE_STRATEGY_MODEL,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      stream: true,
-      format: "json",
-      options: { temperature: 0.7, num_predict: 4096 },
-    }),
-    signal: AbortSignal.timeout(120000),
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Ollama Cloud returned ${response.status} while generating creative strategy.${text ? ` ${text.slice(0, 200)}` : ""}`);
-  }
-  return readOllamaChatStream(response);
-}
-
 export async function runCreativeStrategyBrief(apiKey: string, brief: CreativeStrategyBrief): Promise<CreativeStrategyOutput> {
   const briefJson = JSON.stringify(
     {
@@ -409,7 +380,10 @@ export async function runCreativeStrategyBrief(apiKey: string, brief: CreativeSt
     2,
   );
 
-  const text = await ollamaChat(apiKey, CREATIVE_STRATEGY_SYSTEM_PROMPT, briefJson);
+  const text = await completeOpenRouterChat(apiKey, [
+    { role: "system", content: CREATIVE_STRATEGY_SYSTEM_PROMPT },
+    { role: "user", content: briefJson },
+  ], 120000);
   const raw = extractJson(text);
   const output = raw as CreativeStrategyOutput;
   if (!output?.status || output.status !== "completed") {

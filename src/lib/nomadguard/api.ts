@@ -7,7 +7,8 @@ import { DashScopeProvider } from "./providers/dashscope.ts";
 import { DashScopeImageProvider } from "./providers/dashscope-image.ts";
 import { GenMagicProvider } from "./providers/genmagic.ts";
 import { CREATIVE_STRATEGY_MODEL } from "./models";
-import { parseOllamaModelList, readOllamaChatStream } from "./ollama";
+import { parseOllamaModelList } from "./ollama";
+import { completeOpenRouterChat } from "./openrouter";
 
 const IMAGE_MODEL = "grok-imagine-image-2.0";
 const VIDEO_MODEL = "grok-imagine-video-1.5";
@@ -187,6 +188,12 @@ async function ollamaCredential(): Promise<string | null> {
   return key || null;
 }
 
+async function openRouterCredential(): Promise<string | null> {
+  const { getCookie } = await cookieStore();
+  const key = getCookie(OPENROUTER_COOKIE)?.trim() || process.env.OPENROUTER_API_KEY?.trim() || "";
+  return key || null;
+}
+
 async function geminiCredential(): Promise<string | null> {
   const key = (await savedOrBuiltIn(GEMINI_COOKIE, "GEMINI_API_KEY")).trim();
   return key || null;
@@ -252,6 +259,7 @@ async function resolveVideoModel(requested?: string): Promise<VideoModel> {
   return videoModelById(activeModel) ?? VIDEO_CHOICES[0];
 }
 const OLLAMA_COOKIE = "ng_ollama";
+const OPENROUTER_COOKIE = "ng_openrouter";
 const HIGGSFIELD_COOKIE = "ng_higgs";
 const CARTESIA_COOKIE = "ng_cartesia";
 
@@ -273,6 +281,8 @@ export const getStudioStatus = createServerFn({ method: "GET" }).handler(async (
   const geminiConfigured = Boolean(await geminiCredential());
   const ollamaConfigured = await ollamaCredential().then(Boolean).catch(() => false);
   const ollamaSaved = await savedOrBuiltIn(OLLAMA_COOKIE, "OLLAMA_API_KEY").then((v) => Boolean(v.trim())).catch(() => false);
+  const openrouterConfigured = await openRouterCredential().then(Boolean).catch(() => false);
+  const openrouterSaved = await savedOrBuiltIn(OPENROUTER_COOKIE, "OPENROUTER_API_KEY").then((v) => Boolean(v.trim())).catch(() => false);
   const higgsfieldConfigured = Boolean(await savedOrBuiltIn(HIGGSFIELD_COOKIE, "HF_API_KEY"));
   const cartesiaConfigured = Boolean(await savedOrBuiltIn(CARTESIA_COOKIE, "CARTESIA_API_KEY"));
   const xaiSaved = Boolean((await savedOrBuiltIn(XAI_COOKIE, "XAI_API_KEY")).trim());
@@ -287,6 +297,8 @@ export const getStudioStatus = createServerFn({ method: "GET" }).handler(async (
     xaiSaved,
     ollamaConfigured,
     ollamaSaved,
+    openrouterConfigured,
+    openrouterSaved,
     dashscopeConfigured,
     minimaxConfigured,
     lumaConfigured,
@@ -303,6 +315,11 @@ export const getStudioStatus = createServerFn({ method: "GET" }).handler(async (
         label: "Ollama Cloud",
         configured: ollamaConfigured,
         capabilities: ollamaConfigured ? ["text"] : [],
+      },
+      openrouter: {
+        label: "OpenRouter",
+        configured: openrouterConfigured,
+        capabilities: openrouterConfigured ? ["text"] : [],
       },
       higgsfield: {
         label: "Higgsfield",
@@ -358,6 +375,25 @@ export const saveOllamaKey = createServerFn({ method: "POST" })
 export const clearOllamaKey = createServerFn({ method: "POST" }).handler(async () => {
   const { setCookie } = await cookieStore();
   setCookie(OLLAMA_COOKIE, "", secretCookie(0));
+  return { ok: true as const };
+});
+
+export const saveOpenRouterKey = createServerFn({ method: "POST" })
+  .validator((input: { apiKey: string }) => {
+    const apiKey = input.apiKey?.trim() ?? "";
+    if (apiKey.length < 16 || apiKey.length > 500) throw new Error("Paste a valid OpenRouter API key.");
+    if (/\s/.test(apiKey)) throw new Error("The OpenRouter key should be one line, without spaces.");
+    return { apiKey };
+  })
+  .handler(async ({ data }) => {
+    const { setCookie } = await cookieStore();
+    setCookie(OPENROUTER_COOKIE, data.apiKey, secretCookie(60 * 60 * 24 * 30));
+    return { ok: true as const };
+  });
+
+export const clearOpenRouterKey = createServerFn({ method: "POST" }).handler(async () => {
+  const { setCookie } = await cookieStore();
+  setCookie(OPENROUTER_COOKIE, "", secretCookie(0));
   return { ok: true as const };
 });
 
@@ -493,7 +529,7 @@ export const listProviderModels = createServerFn({ method: "GET" })
   });
 
 
-// ---------- Fast 16s creative: Ollama Cloud (or Grok fallback) planning; Grok vidgen; merge. ----------
+// ---------- Fast 16s creative: OpenRouter (or Grok fallback) planning; Grok vidgen; merge. ----------
 
 const VIDEO_CREATIVE_SYSTEM = `You are a fast video-creative planner for NomadGuard, a fictional travel-confidence brand.
 Return JSON ONLY, no prose:
@@ -503,28 +539,17 @@ Rules:
 - videoPrompts: EXACTLY TWO Grok Imagine video (grok-imagine-video-1.5) prompts. Each = one continuous 8-second beat, same character, shot from the reference starting image, no cuts inside a clip. Second clip continues from the first. Together they form a 16-second advertising creative.
 - Keep each prompt concrete and shootable. Planning must be fast.`;
 
-async function completeJsonOllama(system: string, user: string): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
-  const apiKey = await ollamaCredential();
-  if (!apiKey) return { ok: false, error: "Ollama Cloud is not configured. Save an Ollama Cloud key in Settings." };
+async function completeJsonOpenRouter(system: string, user: string): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
+  const apiKey = await openRouterCredential();
+  if (!apiKey) return { ok: false, error: "OpenRouter is not configured. Save an OpenRouter key in Settings." };
   try {
-    const response = await fetch(`${OLLAMA_BASE}/chat`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: CREATIVE_STRATEGY_MODEL,
-        messages: [{ role: "system", content: system }, { role: "user", content: user }],
-        stream: true,
-        format: "json",
-        options: { temperature: 0.7, num_predict: 4096 },
-      }),
-      signal: AbortSignal.timeout(90000),
-    });
-    if (!response.ok) {
-      return { ok: false, error: `Ollama Cloud returned ${response.status}.` };
-    }
-    return { ok: true, text: await readOllamaChatStream(response), model: CREATIVE_STRATEGY_MODEL };
+    const text = await completeOpenRouterChat(apiKey, [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ], 90000);
+    return { ok: true, text, model: CREATIVE_STRATEGY_MODEL };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Ollama Cloud planning error." };
+    return { ok: false, error: error instanceof Error ? error.message : "OpenRouter planning error." };
   }
 }
 
@@ -550,26 +575,26 @@ export const runCreativeStrategy = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }) => {
-    const apiKey = await ollamaCredential();
-    if (!apiKey) throw new Error(`Save an Ollama Cloud API key in Settings to use ${CREATIVE_STRATEGY_MODEL} for creative strategies.`);
+    const apiKey = await openRouterCredential();
+    if (!apiKey) throw new Error(`Save an OpenRouter API key in Settings to use ${CREATIVE_STRATEGY_MODEL} for creative strategies.`);
     return runCreativeStrategyBrief(apiKey, data);
   });
 
 export const planVideoCreative = createServerFn({ method: "POST" })
-  .validator((input: { brief: string; aspectRatio?: string; planner?: "ollama" | "grok" | "auto" }) => {
+  .validator((input: { brief: string; aspectRatio?: string; planner?: "openrouter" | "grok" | "auto" }) => {
     const brief = input.brief?.trim() ?? ""; if (brief.length < 4) throw new Error("Give a short brief.");
     const aspectRatio = ["9:16", "16:9", "1:1"].includes(input.aspectRatio ?? "") ? input.aspectRatio! : "9:16";
-    const planner = input.planner === "ollama" || input.planner === "grok" ? input.planner : "auto";
+    const planner = input.planner === "openrouter" || input.planner === "grok" ? input.planner : "auto";
     return { brief: brief.slice(0, 4000), aspectRatio, planner };
   })
   .handler(async ({ data }) => {
     const user = `Brief: ${data.brief}\nAspect ratio: ${data.aspectRatio}.`;
-    // Fast planning: Ollama Cloud if chosen/available, else Grok; then fall back.
+    // Fast planning: OpenRouter if chosen/available, else Grok; then fall back.
     let raw = ""; let plannerUsed = "";
-    const wantOllama = data.planner !== "grok";
-    if (wantOllama) {
-      const ollama = await completeJsonOllama(VIDEO_CREATIVE_SYSTEM, user);
-      if (ollama.ok) { raw = ollama.text; plannerUsed = ollama.model; }
+    const wantOpenRouter = data.planner !== "grok";
+    if (wantOpenRouter) {
+      const openrouter = await completeJsonOpenRouter(VIDEO_CREATIVE_SYSTEM, user);
+      if (openrouter.ok) { raw = openrouter.text; plannerUsed = openrouter.model; }
     }
     if (!raw) {
       const r = await completeJson(`${VIDEO_CREATIVE_SYSTEM}\n${user}`);
@@ -645,7 +670,7 @@ export const mergeVideos = createServerFn({ method: "POST" })
 
 // Orchestrated 16s flow. NOT a fully verified pipeline; each step honest. Server-side Firebase persistence NOT included.
 export const generate16sCreative = createServerFn({ method: "POST" })
-  .validator((input: { brief: string; aspectRatio?: string; planner?: "ollama" | "grok" | "auto" }) => input)
+  .validator((input: { brief: string; aspectRatio?: string; planner?: "openrouter" | "grok" | "auto" }) => input)
   .handler(async ({ data }) => {
     // (Authentication + server-side Firebase ID-token verification NOT implemented here — see P0.)
     return { ok: false as const, error: "Use planVideoCreative -> generateStill -> startImagineVideo(x2 grok-imagine-video-1.5, 8s) -> mergeVideos step-by-step; orchestrated generate16sCreative is not a verified single-shot pipeline. Not faking 16s output.", status: 501, plan: "call planVideoCreative first" };
@@ -666,14 +691,14 @@ export const planAdvertisement = createServerFn({ method: "POST" })
       const plan = normalizePlan(localPlan(data.brief, data.duration, data.aspectRatio));
       return { ok: true as const, ...plan, model: "local-heuristic", notice: `${LOCAL_PLAN_NOTE} (${reason.slice(0, 200)})` };
     };
-    const first = await completeJsonOllama(PLAN_INSTRUCTION, ask);
+    const first = await completeJsonOpenRouter(PLAN_INSTRUCTION, ask);
     if (!first.ok) return fallback(first.error);
     const content = first.text;
     try {
       const plan = normalizePlan(JSON.parse(extractLoose(content)));
       return { ok: true as const, ...plan, model: first.model };
     } catch (error) {
-      const repair = await completeJsonOllama(
+      const repair = await completeJsonOpenRouter(
         PLAN_INSTRUCTION,
         `${ask}\n\nThe previous response failed validation: ${planFailureMessage(error)}\nPrevious response:\n${content.slice(0, 4000)}\nReturn corrected JSON only.`,
       );
